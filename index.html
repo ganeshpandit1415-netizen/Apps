@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Cloud Budget & Expense Tracker</title>
+    
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+
+    <style>
+        /* Base styles remain here */
+        .input-style {
+            padding: 0.75rem 1rem;
+            border: 1px solid #D1D5DB;
+            border-radius: 0.5rem;
+            transition: all 150ms ease-in-out;
+            box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+        }
+        .input-style:focus {
+            outline: 2px solid #4F46E5;
+            border-color: #4F46E5;
+        }
+        .btn-primary {
+            @apply px-4 py-2 bg-primary text-white font-semibold rounded-lg hover:bg-indigo-700 transition duration-150 shadow-md;
+        }
+        .card {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .tab-active {
+            @apply bg-white text-primary border-b-2 border-primary font-bold;
+        }
+        .tab-inactive {
+            @apply text-gray-600 hover:text-primary transition;
+        }
+        .banner-overlay {
+            background: linear-gradient(135deg, rgba(79, 70, 229, 0.85), rgba(139, 92, 246, 0.85));
+            color: white; 
+        }
+    </style>
+</head>
+<body class="font-sans p-4 md:p-8 bg-gray-100 min-h-screen">
+
+    <div id="loader" class="fixed inset-0 bg-white bg-opacity-90 flex flex-col items-center justify-center z-50 transition-opacity duration-300">
+        <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-primary"></div>
+        <p class="ml-4 mt-4 text-primary font-medium text-lg">Connecting to Cloud Database...</p>
+    </div>
+
+    <div id="login-page" class="max-w-md mx-auto pt-20">
+        <div class="p-8 bg-white rounded-xl shadow-2xl card border-t-8 border-primary text-center">
+            <h1 class="text-3xl font-extrabold text-primary mb-2">Cloud Sync Tracker</h1>
+            <p class="text-gray-600 mb-6">Your personal finance data is secured and synced via a unique, persistent cloud account.</p>
+            <p class="text-gray-500 mt-8">Please wait while the secure connection is established.</p>
+            <div class="mt-6 flex justify-center">
+                <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-page" class="hidden max-w-7xl mx-auto bg-white rounded-xl shadow-2xl overflow-hidden">
+        
+        <header class="p-6 bg-primary text-white flex justify-between items-center rounded-t-xl">
+            <div>
+                <h1 class="text-3xl font-extrabold">Financial Tracker</h1>
+                <p class="text-indigo-200 text-sm">Cloud Edition</p>
+            </div>
+             <button onclick="logout()" class="text-sm px-3 py-1 bg-white bg-opacity-20 text-white rounded-lg hover:bg-opacity-30 transition duration-150 flex-shrink-0">
+                Logout
+            </button>
+        </header>
+
+        <div class="p-4 bg-gray-50 border-b border-gray-200 flex flex-col space-y-3">
+            <p class="text-sm text-gray-700">Your ID: <span id="displayUserId" class="font-bold text-primary text-xs bg-indigo-100 p-1 rounded">N/A</span></p>
+            
+            <div class="flex space-x-2 md:space-x-4 w-full overflow-x-auto pb-1">
+                <button id="tab-overview" onclick="navigateTo('overview')" class="px-3 py-1 text-sm font-medium transition duration-150 rounded-lg tab-inactive">
+                    💰 Dashboard
+                </button>
+                <button id="tab-fixed" onclick="navigateTo('fixed')" class="px-3 py-1 text-sm font-medium transition duration-150 rounded-lg tab-inactive">
+                    🏦 Fixed Expenses
+                </button>
+                <button id="tab-variable" onclick="navigateTo('variable')" class="px-3 py-1 text-sm font-medium transition duration-150 rounded-lg tab-inactive">
+                    🛍️ Variable Spending
+                </button>
+                <button id="tab-breakdown" onclick="navigateTo('breakdown')" class="px-3 py-1 text-sm font-medium transition duration-150 rounded-lg tab-inactive">
+                    📊 Breakdown
+                </button>
+            </div>
+        </div>
+
+        <main class="px-6 md:px-8 pt-4 pb-6 md:pb-8 space-y-6">
+            <div id="notification-area" class="space-y-4">
+                </div>
+
+            <section id="page-overview" class="hidden space-y-4">
+                
+                <div class="relative h-40 md:h-56 rounded-xl overflow-hidden card">
+                    <img 
+                        src="https://placehold.co/1200x400/10b981/ffffff?text=Financial+Growth+%26+Control" 
+                        onerror="this.onerror=null;this.src='https://placehold.co/1200x400/374151/ffffff?text=Financial+Growth';"
+                        alt="Financial Growth Banner" 
+                        class="absolute inset-0 w-full h-full object-cover"
+                    />
+                    <div class="banner-overlay absolute inset-0 flex flex-col justify-center p-6 md:p-10">
+                        <h2 class="text-3xl md:text-4xl font-extrabold mb-1">Welcome Back, User!</h2>
+                        <p class="text-lg md:text-xl font-medium">Take charge of your finances and hit your goals for 2025.</p>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-4 lg:grid-cols-4 gap-4">
+                    
+                    <div id="card-limit" class="p-5 bg-white rounded-xl shadow-lg border-t-4 border-primary card">
+                        <p class="text-sm font-medium text-gray-500">Monthly Income Limit</p>
+                        <p id="budgetLimit" class="text-2xl font-bold text-gray-800 mt-1">₹0</p>
+                    </div>
+
+                    <div id="card-total-spent" class="p-5 bg-white rounded-xl shadow-lg border-t-4 border-danger card">
+                        <p class="text-sm font-medium text-gray-500">Total Spent This Month</p>
+                        <p id="totalSpent" class="text-2xl font-bold text-gray-800 mt-1">₹0</p>
+                    </div>
+
+                    <div id="card-fixed-spent" class="p-5 bg-white rounded-xl shadow-lg border-t-4 border-secondary card">
+                        <p class="text-sm font-medium text-gray-500">Fixed Expenses Paid</p>
+                        <p id="totalFixedSpent" class="text-2xl font-bold text-gray-800 mt-1">₹0</p>
+                    </div>
+
+                    <div id="card-remaining" class="p-5 text-white rounded-xl shadow-lg border-t-4 border-white transition duration-300 card" style="background-color: #10B981;">
+                        <p class="text-sm font-medium">Remaining Budget</p>
+                        <p id="remainingBudget" class="text-2xl font-bold mt-1">₹0</p>
+                    </div>
+                </div>
+
+                <div class="p-6 bg-indigo-50 rounded-xl shadow-inner border border-indigo-200">
+                    <h3 class="text-xl font-semibold text-indigo-800 mb-4">Set Monthly Income Limit</h3>
+                    <div class="flex flex-col md:flex-row space-y-3 md:space-y-0 md:space-x-4">
+                        <input type="number" id="salaryInput" placeholder="Enter New Monthly Income (INR)" class="input-style flex-grow" min="0">
+                        <button onclick="setSalary()" class="btn-primary">Set Limit</button>
+                    </div>
+                </div>
+
+            </section>
+
+            <section id="page-fixed-expenses" class="hidden space-y-6">
+                <h2 class="text-2xl font-bold text-gray-800 border-b pb-2">🏦 Manage Fixed Expenses (EMI, Rent, Subscriptions)</h2>
+
+                <div class="p-6 bg-white rounded-xl shadow-lg card border-l-4 border-secondary">
+                    <h3 class="text-xl font-semibold text-secondary mb-4">Add New Fixed Expense</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="md:col-span-2">
+                            <input type="text" id="emiNameInput" placeholder="Expense Name (e.g., Rent, EMI)" class="input-style w-full">
+                        </div>
+                        <div>
+                            <input type="number" id="emiAmountInput" placeholder="Amount (INR)" class="input-style w-full" min="0">
+                        </div>
+                        <div>
+                            <input type="number" id="emiDueDateInput" placeholder="Due Day (1-31)" class="input-style w-full" min="1" max="31">
+                        </div>
+                    </div>
+                    <div class="mt-4 flex justify-end">
+                        <button onclick="addFixedExpense()" class="btn-primary">Add Fixed Expense</button>
+                    </div>
+                </div>
+                
+                <div class="bg-white rounded-xl shadow-lg overflow-hidden border border-gray-200">
+                    <h4 class="px-4 py-3 bg-gray-100 font-semibold text-gray-700 border-b">Scheduled Fixed Expenses</h4>
+                    <div id="fixedList" class="divide-y divide-gray-100 p-2">
+                        </div>
+                </div>
+            </section>
+
+            <section id="page-variable-expenses" class="hidden space-y-6">
+                <h2 class="text-2xl font-bold text-gray-800 border-b pb-2">🛍️ Track Variable Spending</h2>
+
+                <div class="p-6 bg-white rounded-xl shadow-lg card border-l-4 border-warning">
+                    <h3 class="text-xl font-semibold text-warning-700 mb-4">Record New Variable Expense</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4">
+                        <div class="md:col-span-1">
+                            <input type="text" id="varNameInput" placeholder="Item/Service (e.g., Coffee, Movie)" class="input-style w-full">
+                        </div>
+                        <div>
+                            <input type="number" id="varAmountInput" placeholder="Amount (INR)" class="input-style w-full" min="0">
+                        </div>
+                        <div>
+                            <select id="varCategoryInput" class="input-style w-full bg-white">
+                                <option value="" disabled selected>Select Category</option>
+                                </select>
+                        </div>
+                        <div class="md:col-span-1">
+                            <button onclick="addVariableExpense()" class="btn-primary w-full">Record Expense</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="bg-gray-100 rounded-xl shadow-lg overflow-hidden border border-gray-200">
+                    <h4 class="px-4 py-3 bg-gray-200 font-semibold text-gray-700 border-b">Recent Variable Transactions</h4>
+                    <div id="variableList" class="p-2 space-y-2">
+                        </div>
+                </div>
+            </section>
+
+            <section id="page-breakdown" class="hidden space-y-6">
+                <h2 class="text-2xl font-bold text-gray-800 border-b pb-2">📊 Spending Visualization</h2>
+
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-1 space-y-4">
+                         <div class="p-5 bg-white rounded-xl shadow-lg border-l-4 border-primary">
+                            <p class="text-sm font-medium text-gray-500">Total Monthly Income</p>
+                            <p id="chartTotalIncome" class="text-2xl font-bold text-primary mt-1">₹0</p>
+                        </div>
+                        <div class="p-5 bg-white rounded-xl shadow-lg border-l-4 border-danger">
+                            <p class="text-sm font-medium text-gray-500">Total Variable Spending</p>
+                            <p id="chartTotalVariable" class="text-2xl font-bold text-danger mt-1">₹0</p>
+                        </div>
+                        <div class="p-5 bg-white rounded-xl shadow-lg border-l-4 border-secondary">
+                            <p class="text-sm font-medium text-gray-500">Total Fixed Spending</p>
+                            <p id="chartTotalFixed" class="text-2xl font-bold text-secondary mt-1">₹0</p>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2 p-6 bg-white rounded-xl shadow-lg card flex items-center justify-center" style="height: 500px;">
+                        <canvas id="spendingChart"></canvas>
+                    </div>
+                </div>
+            </section>
+        </main>
+        
+        <footer class="p-4 bg-gray-100 text-center border-t border-gray-200">
+            <p class="text-sm text-gray-500">Copyright &copy; 2025 Ganesh Pandit. All rights reserved.</p>
+        </footer>
+    </div>
+    
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <script>
+        // Custom Tailwind Configuration for colors
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary': '#4F46E5', // Indigo 600
+                        'secondary': '#8B5CF6', // Violet 500
+                        'danger': '#DC2626', // Red 600
+                        'success': '#10B981', // Emerald 500
+                        'warning': '#F59E0B', // Amber 500
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot, collection, addDoc, deleteDoc, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        window.firebase = { 
+            initializeApp, getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged,
+            getFirestore, doc, setDoc, onSnapshot, collection, addDoc, deleteDoc, query, setLogLevel
+        };
+    </script>
+    
+    <script>
+        // --- GLOBAL STATE AND CLOUD UTILITIES ---
+        let db;
+        let auth;
+        let currentUserId = null; 
+        
+        const GLOBAL_APP_ID = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        let isAuthReady = false;
+
+        let monthlyLimit = 0;
+        let fixedExpenses = [];
+        let variableExpenses = [];
+        let totalFixedSpent = 0;
+        let totalVariableSpent = 0;
+        let myChart = null; // Chart.js instance
+        let currentPage = 'overview'; // State for current page/view
+
+        // CATEGORY COLORS for Visualization
+        const CATEGORY_COLORS = {
+            'Groceries': '#10B981', 'Dining Out': '#F59E0B', 
+            'Transport': '#8B5CF6', 'Shopping': '#EC4899', 
+            'Health': '#06B6D4', 'Entertainment': '#A855F7', 
+            'Other': '#6B7280', 
+        };
+        const CATEGORY_NAMES = Object.keys(CATEGORY_COLORS);
+        
+        // Populate category dropdown on script execution
+        document.addEventListener('DOMContentLoaded', () => {
+            const selectEl = document.getElementById('varCategoryInput');
+            if (selectEl) {
+                CATEGORY_NAMES.forEach(cat => {
+                    const option = document.createElement('option');
+                    option.value = cat;
+                    option.textContent = cat;
+                    selectEl.appendChild(option);
+                });
+            }
+            // Start the overview page immediately
+            navigateTo('overview');
+        });
+
+        
+        // --- DATA PATHS ---
+        const getBudgetDocRef = (uid) => firebase.doc(db, 'artifacts', GLOBAL_APP_ID, 'users', uid, 'settings', 'budget_limit');
+        const getFixedCollectionRef = (uid) => firebase.collection(db, 'artifacts', GLOBAL_APP_ID, 'users', uid, 'fixed_expenses');
+        const getVariableCollectionRef = (uid) => firebase.collection(db, 'artifacts', GLOBAL_APP_ID, 'users', uid, 'variable_expenses');
+
+        
+        // Utility function to format currency as INR
+        const formatCurrency = (amount) => {
+            if (typeof amount !== 'number' || isNaN(amount)) return '₹0';
+            return new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 }).format(amount);
+        };
+
+        // --- FIREBASE INITIALIZATION ---
+        
+        function showLocalRunError() {
+            const loader = document.getElementById('loader');
+            if (loader) loader.remove(); 
+            
+            const loginPage = document.getElementById('login-page');
+            if (loginPage) loginPage.classList.add('hidden');
+
+            const appPage = document.getElementById('app-page');
+            if (appPage) appPage.classList.remove('hidden');
+
+            // Force display a critical notification banner instead of the app
+            const notificationArea = document.getElementById('notification-area');
+            if (notificationArea) {
+                notificationArea.innerHTML = `
+                    <div class="p-6 bg-red-50 border-4 border-red-600 rounded-xl shadow-lg text-red-800 space-y-3">
+                        <p class="text-xl font-bold">🛑 Database Connection Failed (Local File)</p>
+                        <p>It looks like you are running this file directly from your local computer (using a <code>file:///</code> path).</p>
+                        <p class="font-semibold">Firebase Cloud Database services require a secure, hosted environment (like a live web server) to connect and authenticate. The tracker cannot initialize when run from a local file.</p>
+                        <p>Please use the **Preview** button in the document editor to view and use the fully functional, cloud-synced version.</p>
+                    </div>
+                `;
+            }
+            // Navigate to overview to make sure the page structure is visible
+            navigateTo('overview');
+        }
+
+
+        async function initializeFirebaseAndAuthenticate() {
+            const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+            let firebaseConfig;
+            
+            const isRunningInCanvas = initialAuthToken || (typeof __firebase_config !== 'undefined' && __firebase_config && JSON.parse(__firebase_config).apiKey !== "mock");
+
+            // CRITICAL FIX: Detect if the app is being run locally without host context
+            if (!isRunningInCanvas) {
+                showLocalRunError();
+                return; 
+            }
+
+
+            try {
+                if (typeof __firebase_config !== 'undefined' && __firebase_config) {
+                    firebaseConfig = JSON.parse(__firebase_config);
+                } else {
+                    console.warn("WARNING: __firebase_config is missing. Using a mock configuration.");
+                    firebaseConfig = {
+                        apiKey: "mock", authDomain: "mock", projectId: "mock", 
+                        storageBucket: "mock", messagingSenderId: "mock", appId: "mock"
+                    };
+                }
+
+                const app = firebase.initializeApp(firebaseConfig);
+                auth = firebase.getAuth(app);
+                db = firebase.getFirestore(app);
+                
+                firebase.onAuthStateChanged(auth, async (user) => {
+                    if (user) {
+                        currentUserId = user.uid;
+                        isAuthReady = true;
+                        
+                        const userIdEl = document.getElementById('displayUserId');
+                        if (userIdEl) {
+                           userIdEl.textContent = currentUserId;
+                        }
+                        
+                        initializeListeners(); 
+                        showAppPage();
+                    } else if (initialAuthToken) {
+                        await firebase.signInWithCustomToken(auth, initialAuthToken);
+                    } else {
+                        await firebase.signInAnonymously(auth);
+                    }
+                });
+
+            } catch (error) {
+                console.error("Fatal Initialization/Authentication Error:", error);
+                const loader = document.getElementById('loader');
+                if (loader) {
+                    const displayError = error.message.includes("Configuration variable") 
+                        ? "Failed to connect to cloud. App running in non-persistent mode." 
+                        : `Failed to connect to cloud. Details: ${error.message}`;
+
+                    loader.innerHTML = `<p class="text-danger font-medium p-4 bg-red-100 rounded-lg">ERROR: ${displayError}</p>`;
+                }
+            }
+        }
+        
+        // --- NAVIGATION & UI FLOW ---
+        
+        window.navigateTo = function(pageId) {
+            const pageMap = {
+                'overview': document.getElementById('page-overview'),
+                'fixed': document.getElementById('page-fixed-expenses'),
+                'variable': document.getElementById('page-variable-expenses'),
+                'breakdown': document.getElementById('page-breakdown')
+            };
+
+            Object.keys(pageMap).forEach(id => {
+                const pageEl = pageMap[id];
+                const tabEl = document.getElementById(`tab-${id}`);
+                if (pageEl) pageEl.classList.add('hidden');
+                if (tabEl) {
+                    tabEl.classList.remove('tab-active');
+                    tabEl.classList.add('tab-inactive');
+                }
+            });
+
+            if (pageMap[pageId]) {
+                pageMap[pageId].classList.remove('hidden');
+                const tabEl = document.getElementById(`tab-${pageId}`);
+                if (tabEl) {
+                    tabEl.classList.add('tab-active');
+                    tabEl.classList.remove('tab-inactive');
+                }
+                currentPage = pageId;
+            }
+        };
+
+
+        function showAppPage() {
+            const loader = document.getElementById('loader');
+            
+            if (loader) loader.classList.add('opacity-0'); 
+
+            const loginPage = document.getElementById('login-page');
+            const appPage = document.getElementById('app-page');
+
+            if (loginPage) loginPage.classList.add('hidden');
+            if (appPage) appPage.classList.remove('hidden');
+
+            navigateTo('overview'); 
+
+            if (loader) {
+                loader.remove(); 
+            }
+        }
+
+        window.logout = async function() {
+            location.reload(); 
+        };
+
+        // --- FIRESTORE LISTENERS AND DATA FETCHING ---
+
+        function initializeListeners() {
+            if (!isAuthReady || !db || !currentUserId) return;
+
+            const budgetDocRef = getBudgetDocRef(currentUserId);
+            firebase.onSnapshot(budgetDocRef, (docSnap) => {
+                if (docSnap.exists()) {
+                    monthlyLimit = docSnap.data().monthlyLimit || 0;
+                } else {
+                    monthlyLimit = 0;
+                    firebase.setDoc(budgetDocRef, { monthlyLimit: 0 }, { merge: true }).catch(console.error);
+                }
+                updateSummary();
+            }, (error) => console.error("Error listening to budget:", error));
+
+            const fixedQuery = firebase.query(getFixedCollectionRef(currentUserId));
+            firebase.onSnapshot(fixedQuery, (snapshot) => {
+                fixedExpenses = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                fixedExpenses.sort((a, b) => a.dueDateDay - b.dueDateDay); 
+                totalFixedSpent = fixedExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+                renderFixedList(fixedExpenses);
+                checkNotifications(fixedExpenses); 
+                updateSummary();
+            }, (error) => console.error("Error listening to fixed expenses:", error));
+            
+            const variableQuery = firebase.query(getVariableCollectionRef(currentUserId));
+            firebase.onSnapshot(variableQuery, (snapshot) => {
+                variableExpenses = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                variableExpenses.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+                totalVariableSpent = variableExpenses.reduce((sum, exp) => sum + exp.amount, 0);
+                renderVariableList(variableExpenses);
+                updateSummary();
+                renderChart(variableExpenses);
+            }, (error) => console.error("Error listening to variable expenses:", error));
+        }
+
+        // --- CRUD OPERATIONS ---
+
+        window.setSalary = async function() {
+            if (!currentUserId) return alertModal("Authentication in progress. Please wait a moment.");
+
+            const limitInput = document.getElementById('salaryInput');
+            const newLimit = parseFloat(limitInput.value);
+
+            if (isNaN(newLimit) || newLimit < 0) {
+                alertModal("Please enter a valid positive number for your income.");
+                return;
+            }
+
+            const budgetDocRef = getBudgetDocRef(currentUserId);
+            try {
+                await firebase.setDoc(budgetDocRef, { monthlyLimit: newLimit }, { merge: true });
+                limitInput.value = '';
+            } catch (e) {
+                console.error("Error setting income:", e);
+                alertModal("Failed to save income. Check console for details.");
+            }
+        };
+        
+        window.addFixedExpense = async function() {
+            if (!currentUserId) return alertModal("Authentication in progress. Please wait a moment.");
+
+            const name = document.getElementById('emiNameInput').value.trim();
+            const amount = parseFloat(document.getElementById('emiAmountInput').value);
+            const dueDateDay = parseInt(document.getElementById('emiDueDateInput').value, 10);
+
+            if (!name || isNaN(amount) || amount <= 0 || isNaN(dueDateDay) || dueDateDay < 1 || dueDateDay > 31) {
+                alertModal("Please ensure all fixed expense fields are valid: Name, Amount (>0), and Due Day (1-31).");
+                return;
+            }
+            
+            const newExpense = {
+                name: name,
+                amount: amount,
+                dueDateDay: dueDateDay,
+                createdAt: new Date().toISOString()
+            };
+
+            try {
+                await firebase.addDoc(getFixedCollectionRef(currentUserId), newExpense);
+                document.getElementById('emiNameInput').value = '';
+                document.getElementById('emiAmountInput').value = '';
+                document.getElementById('emiDueDateInput').value = '';
+            } catch (e) {
+                console.error("Error adding fixed expense:", e);
+                alertModal("Failed to add fixed expense. Check console for details.");
+            }
+        };
+
+        window.deleteFixedExpense = async function(docId) {
+            if (!currentUserId) return alertModal("Authentication in progress. Please wait a moment.");
+            try {
+                await firebase.deleteDoc(firebase.doc(getFixedCollectionRef(currentUserId), docId));
+            } catch (e) {
+                console.error("Error deleting fixed expense:", e);
+                alertModal("Failed to delete fixed expense. Check console for details.");
+            }
+        };
+
+        window.addVariableExpense = async function() {
+            if (!currentUserId) return alertModal("Authentication in progress. Please wait a moment.");
+
+            const name = document.getElementById('varNameInput').value.trim();
+            const amount = parseFloat(document.getElementById('varAmountInput').value);
+            const category = document.getElementById('varCategoryInput').value;
+
+            if (!name || isNaN(amount) || amount <= 0 || !category) {
+                alertModal("Please ensure all variable expense fields are valid: Name, Amount (>0), and Category.");
+                return;
+            }
+            
+            const newExpense = {
+                name: name,
+                amount: amount,
+                category: category,
+                createdAt: new Date().toISOString()
+            };
+
+            try {
+                await firebase.addDoc(getVariableCollectionRef(currentUserId), newExpense);
+                document.getElementById('varNameInput').value = '';
+                document.getElementById('varAmountInput').value = '';
+            } catch (e) {
+                console.error("Error adding variable expense:", e);
+                alertModal("Failed to add variable expense. Check console for details.");
+            }
+        };
+
+        window.deleteVariableExpense = async function(docId) {
+            if (!currentUserId) return alertModal("Authentication in progress. Please wait a moment.");
+            try {
+                await firebase.deleteDoc(firebase.doc(getVariableCollectionRef(currentUserId), docId));
+            } catch (e) {
+                console.error("Error deleting variable expense:", e);
+                alertModal("Failed to delete variable expense. Check console for details.");
+            }
+        };
+        
+        // --- UI UPDATERS ---
+
+        function updateSummary() {
+            const budgetLimitEl = document.getElementById('budgetLimit');
+            const totalSpentEl = document.getElementById('totalSpent');
+            const totalFixedSpentEl = document.getElementById('totalFixedSpent');
+            const totalVariableSpentEl = document.getElementById('totalVariableSpent');
+            const remainingBudgetEl = document.getElementById('remainingBudget');
+            
+            // Null checks added here to prevent TypeErrors during async loading
+            if (!budgetLimitEl || !totalSpentEl || !remainingBudgetEl) {
+                return;
+            }
+            
+            const totalSpent = totalFixedSpent + totalVariableSpent;
+            const remaining = monthlyLimit - totalSpent;
+            
+            // Reference the specific card element to update the color
+            const remainingCard = document.getElementById('card-remaining');
+
+
+            budgetLimitEl.textContent = formatCurrency(monthlyLimit);
+            totalSpentEl.textContent = formatCurrency(totalSpent); 
+            
+            if (totalFixedSpentEl) totalFixedSpentEl.textContent = formatCurrency(totalFixedSpent);
+            if (totalVariableSpentEl) totalVariableSpentEl.textContent = formatCurrency(totalVariableSpent);
+
+            remainingBudgetEl.textContent = formatCurrency(remaining);
+
+            const chartIncomeEl = document.getElementById('chartTotalIncome');
+            const chartVariableEl = document.getElementById('chartTotalVariable');
+            const chartFixedEl = document.getElementById('chartTotalFixed');
+            
+            if (chartIncomeEl) chartIncomeEl.textContent = formatCurrency(monthlyLimit);
+            if (chartVariableEl) chartVariableEl.textContent = formatCurrency(totalVariableSpent);
+            if (chartFixedEl) chartFixedEl.textContent = formatCurrency(totalFixedSpent);
+
+
+            if (remainingCard) {
+                // Clear existing background classes for dynamic color change
+                remainingCard.style.backgroundColor = '';
+                remainingCard.classList.remove('bg-red-600', 'bg-amber-500', 'bg-emerald-500');
+
+                if (remaining < 0) {
+                    remainingCard.style.backgroundColor = '#DC2626'; // Red 600
+                } else if (monthlyLimit > 0 && remaining < monthlyLimit * 0.25) {
+                    remainingCard.style.backgroundColor = '#F59E0B'; // Amber 500
+                } else {
+                    remainingCard.style.backgroundColor = '#10B981'; // Emerald 500 (Success)
+                }
+            }
+        }
+
+        function renderFixedList(expenses) {
+            const listEl = document.getElementById('fixedList');
+            if (!listEl) return;
+            
+            listEl.innerHTML = '';
+
+            if (expenses.length === 0) {
+                listEl.innerHTML = '<p class="text-gray-500 text-center py-4">No fixed expenses currently tracked. Add one above!</p>';
+                return;
+            }
+
+            expenses.forEach(exp => {
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between p-4 bg-gray-50 border-b border-gray-100 last:border-b-0 rounded-lg';
+                
+                item.innerHTML = `
+                    <div class="flex-grow">
+                        <p class="text-lg font-semibold text-gray-800">${exp.name}</p>
+                        <p class="text-sm text-gray-600">Due on Day <span class="font-mono bg-indigo-100 text-indigo-700 px-1 rounded">${exp.dueDateDay}</span> of the Month</p>
+                    </div>
+                    <p class="text-xl font-bold text-danger mx-4 flex-shrink-0">${formatCurrency(exp.amount)}</p>
+                    <button onclick="deleteFixedExpense('${exp.id}')" class="text-gray-400 hover:text-danger p-2 rounded-full transition duration-150">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 011 1v6a1 1 0 11-2 0V9a1 1 0 011-1zm6 1a1 1 0 10-2 0v6a1 1 0 102 0V9z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+        
+        function renderVariableList(expenses) {
+            const listEl = document.getElementById('variableList');
+            if (!listEl) return;
+            
+            listEl.innerHTML = '';
+
+            if (expenses.length === 0) {
+                listEl.innerHTML = '<p class="text-gray-500 text-center py-4">No variable expenses tracked yet. Add one above!</p>';
+                return;
+            }
+
+            expenses.forEach(exp => {
+                const color = CATEGORY_COLORS[exp.category] || CATEGORY_COLORS['Other'];
+                const date = new Date(exp.createdAt).toLocaleDateString();
+
+                const item = document.createElement('div');
+                item.className = 'flex items-center justify-between p-4 bg-white border-b border-gray-100 last:border-b-0 rounded-lg shadow-sm';
+                
+                item.innerHTML = `
+                    <div class="flex-grow">
+                        <p class="text-lg font-semibold text-gray-800">${exp.name}</p>
+                        <div class="flex items-center space-x-2 text-sm text-gray-600 mt-0.5">
+                            <span style="background-color: ${color};" class="text-white px-2 py-0.5 rounded-full text-xs font-medium">${exp.category}</span>
+                            <span class="text-xs text-gray-400">${date}</span>
+                        </div>
+                    </div>
+                    <p class="text-xl font-bold text-gray-800 mx-4 flex-shrink-0">${formatCurrency(exp.amount)}</p>
+                    <button onclick="deleteVariableExpense('${exp.id}')" class="text-gray-400 hover:text-danger p-2 rounded-full transition duration-150">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                            <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 011 1v6a1 1 0 11-2 0V9a1 1 0 011-1zm6 1a1 1 0 10-2 0v6a1 1 0 102 0V9z" clip-rule="evenodd" />
+                        </svg>
+                    </button>
+                `;
+                listEl.appendChild(item);
+            });
+        }
+        
+        // --- VISUALIZATION (CHART.JS) ---
+        
+        function renderChart(expenses) {
+            const ctx = document.getElementById('spendingChart')?.getContext('2d');
+            if (!ctx || typeof Chart === 'undefined') return; // Check if Chart.js is loaded
+
+            const categoryTotals = expenses.reduce((acc, exp) => {
+                const category = exp.category || 'Other';
+                acc[category] = (acc[category] || 0) + exp.amount;
+                return acc;
+            }, {});
+
+            const chartLabels = Object.keys(categoryTotals);
+            const chartData = chartLabels.map(label => categoryTotals[label]);
+            const chartColors = chartLabels.map(label => CATEGORY_COLORS[label] || CATEGORY_COLORS['Other']);
+
+            if (myChart) {
+                myChart.destroy();
+            }
+
+            myChart = new Chart(ctx, {
+                type: 'pie',
+                data: {
+                    labels: chartLabels,
+                    datasets: [{
+                        data: chartData,
+                        backgroundColor: chartColors,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: {
+                            position: 'right',
+                            labels: {
+                                font: {
+                                    size: 14
+                                }
+                            }
+                        },
+                        title: {
+                            display: true,
+                            text: 'Variable Spending Breakdown',
+                            font: {
+                                size: 18,
+                                weight: 'bold'
+                            }
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    let label = context.label || '';
+                                    if (label) {
+                                        label += ': ';
+                                    }
+                                    if (context.parsed !== null) {
+                                        label += formatCurrency(context.parsed);
+                                    }
+                                    return label;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        }
+        
+        // --- NOTIFICATIONS ---
+        
+        function getNextDueCalendarDay(dayOfMonth) {
+            const now = new Date();
+            const currentYear = now.getFullYear();
+            const currentMonth = now.getMonth();
+
+            let targetYear = currentYear;
+            let targetMonth = currentMonth;
+
+            if (dayOfMonth <= now.getDate()) {
+                targetMonth = currentMonth + 1;
+                if (targetMonth > 11) { targetYear++; targetMonth = 0; }
+            }
+            
+            let dueDate = new Date(targetYear, targetMonth, dayOfMonth);
+            
+            // Handle edge case where dayOfMonth is larger than days in month (e.g., Feb 30th)
+            if (dueDate.getMonth() !== (targetMonth % 12)) {
+                dueDate = new Date(targetYear, targetMonth + 1, 0); 
+            }
+            return dueDate;
+        }
+
+        function checkNotifications(expenses) {
+            const notificationArea = document.getElementById('notification-area');
+            if (!notificationArea) return; 
+            
+            notificationArea.innerHTML = '';
+            
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            
+            const tomorrow = new Date();
+            tomorrow.setDate(tomorrow.getDate() + 1);
+            tomorrow.setHours(0, 0, 0, 0);
+
+            expenses.forEach(exp => {
+                if (!exp.dueDateDay || exp.dueDateDay < 1 || exp.dueDateDay > 31) return;
+
+                const nextDueDate = getNextDueCalendarDay(exp.dueDateDay);
+                nextDueDate.setHours(0, 0, 0, 0); 
+
+                let message, colorClass, title;
+
+                if (nextDueDate.getTime() === today.getTime()) {
+                    title = '🚨 FIXED EXPENSE DUE TODAY';
+                    colorClass = 'bg-red-100 border-red-500 text-red-800';
+                    message = `Your **${exp.name}** expense of **${formatCurrency(exp.amount)}** is due *today*!`;
+                } else if (nextDueDate.getTime() === tomorrow.getTime()) {
+                    title = '⚠️ Fixed Expense Due Tomorrow';
+                    colorClass = 'bg-yellow-100 border-yellow-500 text-yellow-800';
+                    message = `Your **${exp.name}** expense of **${formatCurrency(exp.amount)}** is due *tomorrow*.`;
+                } else {
+                    return; 
+                }
+
+                const notification = document.createElement('div');
+                notification.className = `p-4 border-l-4 rounded-xl card transition duration-300 space-y-2 ${colorClass}`;
+                
+                let formattedMessage = message.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>`);
+
+                notification.innerHTML = `
+                    <div class="flex justify-between items-start">
+                        <p class="font-medium text-lg">${title}</p>
+                        <button onclick="this.closest('.card').remove()" class="text-xl leading-none transition duration-150 p-1 font-bold ml-4">&times;</button>
+                    </div>
+                    <p class="text-sm">${formattedMessage}</p>
+                `;
+                notificationArea.appendChild(notification);
+            });
+        }
+        
+
+        // --- CUSTOM ALERT MODAL ---
+        window.alertModal = function(message) {
+            const modalId = 'customAlertModal';
+            let modal = document.getElementById(modalId);
+            
+            if (!modal) {
+                modal = document.createElement('div');
+                modal.id = modalId;
+                modal.className = 'fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[100] transition-opacity duration-300 opacity-0 pointer-events-none';
+                modal.innerHTML = `
+                    <div class="bg-white p-6 rounded-xl shadow-2xl max-w-sm w-full transform transition-transform duration-300 scale-95">
+                        <h5 class="text-xl font-bold text-primary mb-3">Notification</h5>
+                        <p id="alertMessage" class="text-gray-700 mb-6"></p>
+                        <button onclick="document.getElementById('${modalId}').classList.add('opacity-0', 'pointer-events-none'); document.getElementById('${modalId}').querySelector('.transform').classList.remove('scale-100'); document.getElementById('${modalId}').querySelector('.transform').classList.add('scale-95');" class="btn-primary w-full">Got It</button>
+                    </div>
+                `;
+                document.body.appendChild(modal);
+            }
+
+            document.getElementById('alertMessage').textContent = message;
+            modal.classList.remove('opacity-0', 'pointer-events-none');
+            modal.querySelector('.transform').classList.remove('scale-95');
+            modal.querySelector('.transform').classList.add('scale-100');
+        }
+
+        // --- KICKOFF ---
+        window.onload = initializeFirebaseAndAuthenticate;
+
+    </script>
+</body>
+</html>
